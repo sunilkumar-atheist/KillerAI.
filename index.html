@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini Pro - Final Fix</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    
+    <style>
+        body { background-color: #f3f4f6; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        .dark body { background-color: #111827; color: white; }
+        
+        /* Message Bubbles */
+        .msg-user { background-color: #2563eb; color: white; border-radius: 18px 18px 0 18px; align-self: flex-end; }
+        .msg-ai { background-color: white; border: 1px solid #e5e7eb; border-radius: 18px 18px 18px 0; align-self: flex-start; }
+        .dark .msg-ai { background-color: #1f2937; border-color: #374151; color: #e5e7eb; }
+        
+        /* Markdown Styles */
+        .prose pre { background: #000 !important; padding: 10px; border-radius: 8px; overflow-x: auto; margin: 5px 0; }
+        .prose code { font-family: monospace; color: #ef4444; background: rgba(0,0,0,0.1); padding: 2px 4px; border-radius: 4px; }
+        .dark .prose code { color: #fca5a5; background: rgba(255,255,255,0.1); }
+        
+        /* Thinking Process */
+        details.think { background: rgba(100, 116, 139, 0.1); border-left: 3px solid #64748b; padding: 8px; margin-bottom: 8px; font-size: 0.85em; }
+        details.think summary { cursor: pointer; color: #64748b; font-weight: bold; }
+
+        /* Loader */
+        .typing-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background-color: #6b7280; animation: bounce 1.4s infinite ease-in-out both; margin: 0 2px; }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+    </style>
+</head>
+<body class="text-gray-900 dark:text-gray-100">
+
+    <div id="settings-modal" class="fixed inset-0 bg-black/80 z-[100] hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-gray-800 w-full max-w-md rounded-xl p-6 shadow-2xl relative">
+            <button onclick="toggleSettings(false)" class="absolute top-4 right-4 text-2xl font-bold text-gray-500">&times;</button>
+            <h2 class="text-xl font-bold mb-4">⚙️ Settings</h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-gray-500 mb-1">OpenRouter API Key</label>
+                    <input type="password" id="api-key" class="w-full p-3 rounded border dark:border-gray-600 bg-gray-100 dark:bg-gray-700" placeholder="sk-or-...">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Model Name</label>
+                    <input type="text" id="model-id" class="w-full p-3 rounded border dark:border-gray-600 bg-gray-100 dark:bg-gray-700" value="deepseek/deepseek-r1:free">
+                </div>
+            </div>
+
+            <div class="mt-6 flex gap-2">
+                <button onclick="saveSettings()" class="flex-1 bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700">Connect & Save</button>
+            </div>
+            
+            <hr class="my-4 border-gray-200 dark:border-gray-700">
+            <button onclick="hardReset()" class="w-full text-red-500 text-sm py-2 border border-red-500 rounded hover:bg-red-50 dark:hover:bg-red-900/20">🔴 Reset App Data (Fix Issues)</button>
+        </div>
+    </div>
+
+    <header class="h-16 bg-white dark:bg-gray-900 border-b dark:border-gray-700 flex items-center justify-between px-4 shrink-0 z-20 relative">
+        <div class="flex items-center gap-3">
+            <button onclick="toggleSidebar()" class="p-2 -ml-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <h1 class="font-bold text-lg bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">Gemini AI</h1>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="toggleTheme()" class="p-2 text-xl rounded-full hover:bg-gray-100 dark:hover:bg-gray-800">🌗</button>
+            <button onclick="toggleSettings(true)" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <div id="overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-30 hidden"></div>
+    <aside id="sidebar" class="fixed inset-y-0 left-0 w-64 bg-white dark:bg-gray-900 shadow-2xl transform -translate-x-full transition-transform duration-200 z-40 flex flex-col">
+        <div class="p-4 border-b dark:border-gray-700">
+            <button onclick="newChat()" class="w-full py-3 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 font-bold rounded-lg">+ New Chat</button>
+        </div>
+        <div id="chat-history" class="flex-1 overflow-y-auto p-2 space-y-1">
+            </div>
+    </aside>
+
+    <main class="flex-1 overflow-hidden relative w-full max-w-3xl mx-auto flex flex-col">
+        <div id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-4 pb-24 scroll-smooth">
+            <div id="welcome-msg" class="h-full flex flex-col items-center justify-center text-center text-gray-400">
+                <p class="text-6xl mb-4">🤖</p>
+                <p>Ready to help.</p>
+                <p class="text-xs mt-2">Open Settings (⋮) to add API Key.</p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-white dark:bg-gray-900 p-3 border-t dark:border-gray-700 z-10">
+        <div class="max-w-3xl mx-auto w-full">
+            <div id="file-area" class="hidden flex items-center justify-between bg-gray-100 dark:bg-gray-800 p-2 mb-2 rounded text-xs">
+                <span class="truncate font-mono text-blue-500" id="file-name">file.txt</span>
+                <button onclick="removeFile()" class="text-red-500 font-bold px-2">✕</button>
+            </div>
+
+            <form id="send-form" class="flex items-end gap-2" onsubmit="handleFormSubmit(event)">
+                <input type="file" id="file-input" class="hidden" onchange="handleFileSelect(this)">
+                <button type="button" onclick="document.getElementById('file-input').click()" class="p-3 text-gray-500 hover:text-blue-500">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+                </button>
+
+                <textarea id="msg-input" rows="1" class="flex-1 bg-gray-100 dark:bg-gray-800 border-none rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 resize-none max-h-32" placeholder="Message..."></textarea>
+
+                <button type="submit" id="submit-btn" class="p-3 bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-lg disabled:opacity-50 disabled:bg-gray-400">
+                    <svg class="w-5 h-5 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                </button>
+            </form>
+        </div>
+    </footer>
+
+<script>
+    // --- SAFE GLOBAL VARIABLES ---
+    let API_KEY = localStorage.getItem('gpt_key') || '';
+    let MODEL = localStorage.getItem('gpt_model') || 'deepseek/deepseek-r1:free';
+    let CHATS = [];
+    let CURRENT_CHAT_ID = null;
+    let ATTACHED_FILE = null;
+
+    // --- INITIALIZATION ---
+    window.addEventListener('DOMContentLoaded', () => {
+        try {
+            const saved = localStorage.getItem('gpt_chats');
+            if (saved) CHATS = JSON.parse(saved);
+        } catch (e) {
+            console.error("Data corrupted, resetting");
+            CHATS = [];
+        }
+
+        // Apply Theme
+        if(localStorage.getItem('gpt_theme') === 'dark') document.documentElement.classList.add('dark');
+
+        // Initial Load
+        document.getElementById('api-key').value = API_KEY;
+        document.getElementById('model-id').value = MODEL;
+        
+        if (CHATS.length > 0) {
+            loadChat(CHATS[0].id);
+        } else {
+            newChat();
+        }
+        renderHistory();
+
+        // Check for missing key
+        if (!API_KEY) toggleSettings(true);
+    });
+
+    // --- CORE FUNCTIONS (Directly Callable) ---
+
+    function toggleSettings(show) {
+        const modal = document.getElementById('settings-modal');
+        if (show) modal.classList.remove('hidden');
+        else modal.classList.add('hidden');
+    }
+
+    function saveSettings() {
+        API_KEY = document.getElementById('api-key').value.trim();
+        MODEL = document.getElementById('model-id').value.trim();
+        localStorage.setItem('gpt_key', API_KEY);
+        localStorage.setItem('gpt_model', MODEL);
+        toggleSettings(false);
+        alert('Settings Saved! You can now chat.');
+    }
+
+    function toggleSidebar() {
+        const sb = document.getElementById('sidebar');
+        const ov = document.getElementById('overlay');
+        const isOpen = !sb.classList.contains('-translate-x-full');
+        
+        if (isOpen) {
+            sb.classList.add('-translate-x-full');
+            ov.classList.add('hidden');
+        } else {
+            sb.classList.remove('-translate-x-full');
+            ov.classList.remove('hidden');
+        }
+    }
+
+    function toggleTheme() {
+        const html = document.documentElement;
+        html.classList.toggle('dark');
+        localStorage.setItem('gpt_theme', html.classList.contains('dark') ? 'dark' : 'light');
+    }
+
+    // --- CHAT LOGIC ---
+
+    function newChat() {
+        const id = Date.now().toString();
+        CHATS.unshift({ id: id, title: 'New Conversation', messages: [] });
+        saveChats();
+        loadChat(id);
+        renderHistory();
+        toggleSidebar(); // Close sidebar on mobile
+    }
+
+    function loadChat(id) {
+        CURRENT_CHAT_ID = id;
+        const chat = CHATS.find(c => c.id === id);
+        const box = document.getElementById('chat-box');
+        const welcome = document.getElementById('welcome-msg');
+        
+        box.innerHTML = ''; // Clear view
+        
+        if (!chat || chat.messages.length === 0) {
+            box.appendChild(welcome);
+            welcome.style.display = 'flex';
+        } else {
+            welcome.style.display = 'none';
+            chat.messages.forEach(msg => appendMessageToUI(msg.role, msg.content));
+        }
+        
+        // Highlight active in sidebar
+        renderHistory();
+    }
+
+    function renderHistory() {
+        const list = document.getElementById('chat-history');
+        list.innerHTML = '';
+        CHATS.forEach(chat => {
+            const btn = document.createElement('div');
+            btn.className = `p-3 rounded cursor-pointer truncate text-sm mb-1 flex justify-between group ${chat.id === CURRENT_CHAT_ID ? 'bg-blue-100 dark:bg-blue-900/50 font-bold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'}`;
+            btn.innerHTML = `
+                <span onclick="loadChat('${chat.id}')" class="flex-1 truncate">${chat.title}</span>
+                <span onclick="deleteChat('${chat.id}')" class="text-red-500 opacity-0 group-hover:opacity-100 px-2 hover:bg-red-100 rounded">×</span>
+            `;
+            list.appendChild(btn);
+        });
+    }
+
+    function deleteChat(id) {
+        if(!confirm('Delete this chat?')) return;
+        CHATS = CHATS.filter(c => c.id !== id);
+        saveChats();
+        if(CHATS.length === 0) newChat();
+        else loadChat(CHATS[0].id);
+    }
+
+    function saveChats() {
+        localStorage.setItem('gpt_chats', JSON.stringify(CHATS));
+    }
+
+    // --- MESSAGING & API ---
+
+    async function handleFormSubmit(e) {
+        e.preventDefault(); // STOP PAGE RELOAD
+        
+        const input = document.getElementById('msg-input');
+        const btn = document.getElementById('submit-btn');
+        const text = input.value.trim();
+
+        if (!text && !ATTACHED_FILE) return;
+        if (!API_KEY) { alert('Please enter API Key in Settings'); toggleSettings(true); return; }
+
+        // Disable UI
+        input.value = '';
+        input.style.height = 'auto';
+        btn.disabled = true;
+        document.getElementById('welcome-msg').style.display = 'none';
+
+        // Prepare Content
+        let contentToSend = text;
+        if (ATTACHED_FILE) {
+            contentToSend += `\n\n[FILE: ${ATTACHED_FILE.name}]\n${ATTACHED_FILE.content}\n[/FILE]`;
+            removeFile();
+        }
+
+        // 1. Add User Message
+        const chat = CHATS.find(c => c.id === CURRENT_CHAT_ID);
+        chat.messages.push({ role: 'user', content: contentToSend });
+        appendMessageToUI('user', contentToSend);
+
+        // Update Title if first message
+        if (chat.messages.length === 1) {
+            chat.title = text.substring(0, 20) || 'File Analysis';
+            saveChats();
+            renderHistory();
+        }
+
+        // 2. Add Loading Indicator
+        const loadingDiv = document.createElement('div');
+        loadingDiv.className = "flex w-full mb-4 animate-pulse";
+        loadingDiv.innerHTML = `<div class="bg-white dark:bg-gray-800 p-4 rounded-r-xl rounded-bl-xl border dark:border-gray-700"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+        document.getElementById('chat-box').appendChild(loadingDiv);
+        scrollToBottom();
+
+        try {
+            // 3. Call API
+            const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${API_KEY}`,
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": window.location.href,
+                },
+                body: JSON.stringify({
+                    model: MODEL,
+                    messages: [
+                        { role: "system", content: "You are a helpful assistant. Use <think> tags for reasoning." },
+                        ...chat.messages
+                    ]
+                })
+            });
+
+            if (!response.ok) throw new Error(`API Error: ${response.status}`);
+
+            const data = await response.json();
+            const reply = data.choices[0].message.content || "(No response)";
+
+            // 4. Success
+            loadingDiv.remove();
+            chat.messages.push({ role: 'assistant', content: reply });
+            saveChats();
+            appendMessageToUI('assistant', reply);
+
+        } catch (error) {
+            loadingDiv.remove();
+            appendMessageToUI('assistant', `⚠️ **Error:** ${error.message}. Please check your API Key or Internet.`);
+        }
+
+        btn.disabled = false;
+        input.focus();
+    }
+
+    function appendMessageToUI(role, text) {
+        const box = document.getElementById('chat-box');
+        const div = document.createElement('div');
+        div.className = `flex w-full mb-4 flex-col ${role === 'user' ? 'items-end' : 'items-start'}`;
+        
+        // Parse Thinking
+        let formattedText = text;
+        if (role !== 'user') {
+            formattedText = text.replace(/<think>([\s\S]*?)<\/think>/g, 
+                `<details class="think"><summary>Thinking...</summary>$1</details>`);
+            formattedText = marked.parse(formattedText);
+        } else {
+            formattedText = text.replace(/\n/g, '<br>');
+        }
+
+        div.innerHTML = `
+            <div class="p-4 max-w-[85%] prose dark:prose-invert break-words shadow-sm ${role === 'user' ? 'msg-user' : 'msg-ai'}">
+                ${formattedText}
+            </div>
+        `;
+        
+        box.appendChild(div);
+        if(role !== 'user') div.querySelectorAll('pre code').forEach(hljs.highlightElement);
+        scrollToBottom();
+    }
+
+    // --- UTILITIES ---
+
+    function handleFileSelect(input) {
+        const file = input.files[0];
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            ATTACHED_FILE = { name: file.name, content: e.target.result };
+            document.getElementById('file-area').classList.remove('hidden');
+            document.getElementById('file-area').classList.add('flex');
+            document.getElementById('file-name').innerText = file.name;
+        };
+        reader.readAsText(file);
+    }
+
+    function removeFile() {
+        ATTACHED_FILE = null;
+        document.getElementById('file-input').value = '';
+        document.getElementById('file-area').classList.add('hidden');
+        document.getElementById('file-area').classList.remove('flex');
+    }
+
+    function scrollToBottom() {
+        const box = document.getElementById('chat-box');
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function hardReset() {
+        if(confirm("Are you sure? This will delete all chat history to fix bugs.")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    // Auto-resize Textarea
+    document.getElementById('msg-input').addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = (this.scrollHeight) + 'px';
+    });
+</script>
+</body>
+</html>
